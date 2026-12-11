@@ -39,18 +39,36 @@ export async function saveRecording(r: Recording): Promise<string> {
   const json = JSON.stringify(r)
   if (MOBILE) {
     const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+    type Directory = import('@capacitor/filesystem').Directory
     const { Share } = await import('@capacitor/share')
     // Kept in Documents/openGym/pose, written in pieces: a 20-minute session is tens of MB, too
-    // much for one string across the native bridge.
+    // much for one string across the native bridge. Where Documents says no (Android 10 and
+    // older without storage access), the app's cache holds it until it is shared.
     const path = `openGym/pose/${name}`
     const CHUNK = 1 << 20
-    for (let o = 0; o < json.length; o += CHUNK) {
-      const data = json.slice(o, o + CHUNK)
-      if (o === 0) await Filesystem.writeFile({ path, directory: Directory.Documents, data, encoding: Encoding.UTF8, recursive: true })
-      else await Filesystem.appendFile({ path, directory: Directory.Documents, data, encoding: Encoding.UTF8 })
+    const write = async (directory: Directory) => {
+      for (let o = 0; o < json.length; o += CHUNK) {
+        const data = json.slice(o, o + CHUNK)
+        if (o === 0) await Filesystem.writeFile({ path, directory, data, encoding: Encoding.UTF8, recursive: true })
+        else await Filesystem.appendFile({ path, directory, data, encoding: Encoding.UTF8 })
+      }
+      return directory
     }
-    const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
-    try { await Share.share({ title: name, url: uri }) } catch { /* closed without sharing: the file stays in Documents */ }
+    let directory: Directory = Directory.Documents
+    try { await write(directory) } catch { directory = await write(Directory.Cache) }
+    const { uri } = await Filesystem.getUri({ path, directory })
+    try { await Share.share({ title: name, url: uri }) } catch (e) {
+      // Closed without sharing: fine when the file stays in Documents, a lost recording in the cache.
+      if (directory !== Directory.Documents) throw e
+    }
+    return name
+  }
+  // The share sheet where the browser can hand over files (Safari, the iPhone home-screen app,
+  // where a blob download does not reach the Files app). Closed without saving is a failed save.
+  const file = typeof File === 'function' ? new File([json], name, { type: 'application/json' }) : null
+  const nav = globalThis.navigator as Navigator | undefined
+  if (file && nav?.canShare?.({ files: [file] }) && nav.share) {
+    await nav.share({ files: [file], title: name })
     return name
   }
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
@@ -90,6 +108,8 @@ export default function PoseLab({ onRecording = saveRecording }: Props) {
   const [openedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
   const [note, setNote] = useState('')
+  // A recording whose save failed, kept until a save works (or the screen closes).
+  const [unsaved, setUnsaved] = useState<Recording | null>(null)
   const exerciseRef = useRef(exercise)
   exerciseRef.current = exercise
 
@@ -101,11 +121,14 @@ export default function PoseLab({ onRecording = saveRecording }: Props) {
     if (!rec) return
     recorderRef.current = null
     setRecording(false)
-    const r = rec.finish(meterRef.current.minutes())
+    save(rec.finish(meterRef.current.minutes()))
+  }
+  const save = (r: Recording) => {
+    setUnsaved(null)
     Promise.resolve()
       .then(() => deliver.current(r))
       .then(() => setNote(r.truncated ? t('Recording saved. It stopped at 30 minutes.') : t('Recording saved.')))
-      .catch(() => setNote(t('Could not save the recording.')))
+      .catch(() => { setUnsaved(r); setNote(t('Could not save the recording.')) })
   }
   const finishRef = useRef(finishRecording)
   finishRef.current = finishRecording
@@ -141,8 +164,16 @@ export default function PoseLab({ onRecording = saveRecording }: Props) {
       try { await v.play() } catch { /* autoplay rules: it runs once the page lets it */ }
       if (done) return
       setStatus('loading')
+      // The reader failing, now or later, lets go of the camera at once: no light left on
+      // behind an error message.
+      const giveUp = () => {
+        if (done) return
+        if (stream) stream.getTracks().forEach(tr => tr.stop())
+        stream = null
+        setStatus('failed')
+      }
       let s: PoseSource
-      try { s = await createMediaPipeSource({ model }) } catch { if (!done) setStatus('failed'); return }
+      try { s = await createMediaPipeSource({ model, onError: giveUp }) } catch { giveUp(); return }
       if (done) { s.stop(); return }
       source = s
       setDelegate(s.info.delegate)
@@ -159,9 +190,9 @@ export default function PoseLab({ onRecording = saveRecording }: Props) {
           drawPose(ctx, f, containRect(vid.videoWidth, vid.videoHeight, w, h))
         }
         // The numbers on screen four times a second, not at the camera's rate.
-        if (f.t - lastUi >= 250) { lastUi = f.t; setSnap(meterRef.current.snapshot()); setNow(Date.now()) }
+        if (f.t - lastUi >= 250) { lastUi = f.t; setSnap(meterRef.current.snapshot()); setNow(Date.now()); setDelegate(s.info.delegate) }
       })
-      try { await s.start(v) } catch { if (!done) setStatus('failed'); return }
+      try { await s.start(v) } catch { giveUp(); return }
       if (!done) setStatus('live')
     })()
     return () => {
@@ -237,5 +268,6 @@ export default function PoseLab({ onRecording = saveRecording }: Props) {
       <button type="button" className="btn tinted" onClick={() => nav('/stats')}><span>{t('Back')}</span></button>
     </div>}
     <div className="pl-note small dim" aria-live="polite">{note}</div>
+    {unsaved && <button type="button" className="btn tinted" onClick={() => save(unsaved)}><span>{t('Save again')}</span></button>}
   </div>
 }

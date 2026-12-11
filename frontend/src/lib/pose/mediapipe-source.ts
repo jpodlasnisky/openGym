@@ -14,7 +14,11 @@ type VideoWithFrames = HTMLVideoElement & {
 const appBase = (): string => (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
-export async function createMediaPipeSource(opts: { model: PoseModel; base?: string }): Promise<PoseSource> {
+/**
+ * `onError` hears a reading that failed for good (on the CPU, or the CPU retry itself failing):
+ * the loop has stopped by then, and the screen should say so instead of freezing at 0 fps.
+ */
+export async function createMediaPipeSource(opts: { model: PoseModel; base?: string; onError?: (e: unknown) => void }): Promise<PoseSource> {
   const base = (opts.base ?? appBase()).replace(/\/*$/, '/')
   const fileset = await FilesetResolver.forVisionTasks(base + 'mediapipe/wasm')
   const options = (delegate: PoseDelegate) => ({
@@ -54,26 +58,50 @@ export async function createMediaPipeSource(opts: { model: PoseModel; base?: str
     handle = null
   }
 
-  // One frame at a time: detectForVideo is synchronous, and `busy` keeps a re-entrant callback out.
+  // A GPU that started fine can still fail on its first frames (a lost WebGL context in a
+  // WebView, a Safari quirk): start again on the CPU, once, and carry on from the next frame.
+  const fallBackToCpu = async () => {
+    busy = true
+    try {
+      try { landmarker.close() } catch { /* already broken */ }
+      landmarker = await PoseLandmarker.createFromOptions(fileset, options('CPU'))
+      delegate = 'CPU'
+      if (closed) landmarker.close()
+    } catch (e) {
+      fail(e)
+    } finally {
+      busy = false
+    }
+  }
+  const fail = (e: unknown) => {
+    running = false
+    cancel()
+    opts.onError?.(e)
+  }
+
+  // One frame at a time: detectForVideo is synchronous, and `busy` keeps a re-entrant callback
+  // (or one during the CPU restart) out.
   function step(): void {
     handle = null
     if (!running || !video || busy) return schedule()
     // Without requestVideoFrameCallback the loop runs per screen refresh: skip repeats of a frame.
     if (!video.requestVideoFrameCallback && video.currentTime === lastVideoTime) return schedule()
     lastVideoTime = video.currentTime
-    busy = true
+    // MediaPipe wants timestamps that only go up.
+    const ts = Math.max(now(), lastTs + 1)
+    lastTs = ts
+    let frame: PoseFrame, inferMs: number
     try {
-      // MediaPipe wants timestamps that only go up.
-      const ts = Math.max(now(), lastTs + 1)
-      lastTs = ts
       const t0 = now()
       const result = landmarker.detectForVideo(video, ts)
-      const inferMs = now() - t0
-      const frame = toPoseFrame(result, ts)
-      for (const cb of listeners) cb(frame, inferMs)
-    } finally {
-      busy = false
+      inferMs = now() - t0
+      frame = toPoseFrame(result, ts)
+    } catch (e) {
+      if (delegate === 'GPU') { void fallBackToCpu().then(schedule); return }
+      return fail(e)
     }
+    // A listener that throws (a drawing error) must not stop the reading for the others.
+    for (const cb of listeners) { try { cb(frame, inferMs) } catch { /* the next frame tries again */ } }
     schedule()
   }
 
@@ -90,7 +118,7 @@ export async function createMediaPipeSource(opts: { model: PoseModel; base?: str
       running = false
       cancel()
       listeners.clear()
-      if (!closed) { closed = true; landmarker.close() }
+      if (!closed) { closed = true; try { landmarker.close() } catch { /* closed by the CPU restart */ } }
     },
     onFrame(cb) {
       listeners.add(cb)

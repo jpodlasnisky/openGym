@@ -25,7 +25,7 @@ vi.mock('../lib/pose/mediapipe-source.ts', () => ({
   }),
 }))
 
-import PoseLab from './PoseLab.tsx'
+import PoseLab, { saveRecording } from './PoseLab.tsx'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -155,5 +155,59 @@ describe('PoseLab', () => {
     act(() => button('Record').click())
     expect(button('Full').disabled).toBe(true)
     expect(button('Switch camera').disabled).toBe(true)
+  })
+
+  it('a pose reader that cannot start lets go of the camera at once', async () => {
+    const { createMediaPipeSource } = await import('../lib/pose/mediapipe-source.ts')
+    ;(createMediaPipeSource as any).mockImplementationOnce(async () => { throw new Error('no wasm') })
+    const { stop } = camera()
+    render()
+    await flush()
+    expect(host.textContent).toContain('The pose reader could not start')
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it('a save that fails keeps the recording and offers to save it again', async () => {
+    camera()
+    const onRecording = vi.fn().mockRejectedValueOnce(new Error('disk')).mockResolvedValueOnce(undefined)
+    render(onRecording)
+    await flush()
+    act(() => button('Record').click())
+    thirtyFrames()
+    act(() => button('Stop').click())
+    await flush()
+    expect(host.textContent).toContain('Could not save the recording.')
+    act(() => button('Save again').click())
+    await flush()
+    expect(onRecording).toHaveBeenCalledTimes(2)
+    expect(onRecording.mock.calls[1]![0]).toBe(onRecording.mock.calls[0]![0])
+    expect(host.textContent).toContain('Recording saved.')
+    expect(button('Save again')).toBeUndefined()
+  })
+
+  it('the reader moving to the CPU mid-session shows on the panel', async () => {
+    camera()
+    render()
+    await flush()
+    const s = h.sources.at(-1)
+    s.info.delegate = 'CPU'
+    thirtyFrames()
+    expect(host.querySelector('.pl-panel')!.textContent).toContain('CPU')
+  })
+})
+
+describe('saveRecording in the browser', () => {
+  const rec = { v: 1, exercise: 'squat', device: 't', model: 'lite', delegate: 'GPU', startedAt: 0, truncated: false, frames: [], perf: [] } as any
+  afterEach(() => { delete (navigator as any).share; delete (navigator as any).canShare })
+  it('hands the file to the share sheet where files can be shared (the iPhone home-screen app)', async () => {
+    const share = vi.fn(async () => {})
+    Object.assign(navigator, { canShare: () => true, share })
+    await saveRecording(rec)
+    const files = (share.mock.calls[0] as any)[0].files
+    expect(files[0].name).toMatch(/^pose-squat-.*\.json$/)
+  })
+  it('a share closed without saving is a failed save, so the recording is kept', async () => {
+    Object.assign(navigator, { canShare: () => true, share: vi.fn(async () => { const e = new Error('x'); e.name = 'AbortError'; throw e }) })
+    await expect(saveRecording(rec)).rejects.toThrow()
   })
 })

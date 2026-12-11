@@ -6080,4 +6080,5 @@ export default {
   "Reading {0} ms, slowest {1} ms": "Leitura {0} ms, mais lenta {1} ms",
   "Lite": "Leve",
   "Record": "Gravar",
+  "Save again": "Guardar de novo",
 }

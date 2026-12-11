@@ -6127,4 +6127,5 @@ export default {
   "Reading {0} ms, slowest {1} ms": "Reading {0} ms, slowest {1} ms",
   "Lite": "Lite",
   "Record": "Record",
+  "Save again": "Save again",
 }

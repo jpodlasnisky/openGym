@@ -4488,6 +4488,7 @@ export const PT_BR_OVERRIDES = {
   "Reading {0} ms, slowest {1} ms": "Leitura {0} ms, mais lenta {1} ms",
   "Lite": "Leve",
   "Record": "Gravar",
+  "Save again": "Salvar de novo",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
