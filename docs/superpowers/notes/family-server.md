@@ -46,18 +46,18 @@ A câmera no navegador e as passkeys só funcionam em HTTPS, por isso o domínio
 
 ## Tarefa 8: APK no Poco X6 Pro
 
-O APK de debug foi construído no Mac (`frontend/android/app/build/outputs/apk/debug/app-debug.apk`).
+O APK de debug foi construído no Mac (`frontend/android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk`).
 O build de debug já tem id próprio (`.test` no fim), então convive com o openGym oficial.
 
 1. No Poco: Configurações → Sobre o telefone → toque 7 vezes em "Versão do MIUI/HyperOS" → Opções do
    desenvolvedor → Depuração USB ligada (e "Instalar via USB").
-2. Com o cabo no Mac: `adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+2. Com o cabo no Mac: `adb install -r frontend/android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk`.
    Sem cabo: mande o APK para o celular e abra (permitir instalar de fonte desconhecida).
 3. Primeiro uso: aponte o app para `https://<domínio>` (ou use sem servidor, que o laboratório
    funciona igual), ligue o módulo e abra o Laboratório de pose. Deve abrir a câmera traseira e
    mostrar o delegate no painel.
 
-Para gerar de novo depois de mudanças: `cd frontend && LANG=en_US.UTF-8 npm run build:mobile && cd android && ./gradlew assembleDebug`
+Para gerar de novo depois de mudanças: `cd frontend && LANG=en_US.UTF-8 npm run build:mobile && cd android && ./gradlew assembleSideloadDebug`
 (o `LANG` evita um erro do CocoaPods com Ruby 4 na parte do iOS).
 
 ## Tarefa 9: medição de 20 minutos
