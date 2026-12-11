@@ -1,0 +1,20 @@
+/* The pose lab (views/PoseLab.tsx): the camera's frame shown whole, the skeleton canvas laid over
+   it at the same size, the numbers in a corner and the controls under it. */
+.pl{display:grid;gap:12px}
+.pl-stage{position:relative;aspect-ratio:3/4;max-height:70vh;width:100%;overflow:hidden;border-radius:var(--r-card);background:#000}
+.pl-video,.pl-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pl-video{object-fit:contain}
+.pl-canvas{pointer-events:none}
+.pl-video.mirror,.pl-canvas.mirror{transform:scaleX(-1)}
+.pl-wait{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:var(--fs-subhead)}
+.pl-panel{position:absolute;top:8px;inset-inline-start:8px;display:grid;gap:2px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.6);color:#fff;font-size:var(--fs-caption);font-variant-numeric:tabular-nums;line-height:1.3}
+.pl-panel b{font-size:var(--fs-title3)}
+.pl-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;color:#fff}
+.pl-msg .icn{font-size:2rem}
+.pl-controls{display:grid;gap:10px}
+.pl-row{display:flex;flex-wrap:wrap;gap:6px}
+.pl-chip{min-height:36px;padding:6px 14px;border-radius:99px;background:var(--surface-2);color:var(--label);font-size:var(--fs-subhead)}
+.pl-chip.on{background:var(--acc);color:var(--on-acc)}
+.pl-chip:disabled{opacity:.5}
+.pl-stop{color:var(--red)}
+.pl-note:empty{display:none}

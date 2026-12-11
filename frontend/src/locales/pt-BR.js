@@ -4473,6 +4473,21 @@ export const PT_BR_OVERRIDES = {
   "Save workout": "Salvar treino",
   "Camera rep counter (experimental)": "Contador de repetições pela câmera (experimental)",
   "Point the phone at a set and watch the camera read your movement.": "Aponte o celular para a série e veja a câmera ler seu movimento.",
+  "Pose lab": "Laboratório de pose",
+  "The camera reads your movement. For the phone test, nothing is counted yet.": "A câmera lê seu movimento. É para o teste no celular, ainda não conta nada.",
+  "Squat": "Agachamento",
+  "Push-up": "Flexão de braço",
+  "Biceps curl": "Rosca direta",
+  "Recording saved.": "Gravação salva.",
+  "Recording saved. It stopped at 30 minutes.": "Gravação salva. Ela parou em 30 minutos.",
+  "Could not save the recording.": "Não foi possível salvar a gravação.",
+  "The camera is switched off for openGym. Allow it in your settings, then come back.": "A câmera está desligada para o openGym. Permita nas configurações e volte aqui.",
+  "No live camera here (a browser only offers one on HTTPS).": "Sem câmera ao vivo aqui (o navegador só oferece uma em HTTPS).",
+  "The pose reader could not start on this device.": "A leitura de pose não conseguiu iniciar neste aparelho.",
+  "Loading the pose model…": "Carregando o modelo de pose…",
+  "Reading {0} ms, slowest {1} ms": "Leitura {0} ms, mais lenta {1} ms",
+  "Lite": "Leve",
+  "Record": "Gravar",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
